@@ -127,7 +127,8 @@ teacher_thing/  shipped PCA parameters for TCS
 
 ## 许可证
 
-本项目采用 Apache License 2.0，详见 [LICENSE](LICENSE)。第三方版权说明见 [NOTICE](NOTICE)。
+本仓库整体采用 `GPL-3.0-only` 许可证，详见 [LICENSE](LICENSE)。
+第三方来源说明与保留的上游署名见 [NOTICE](NOTICE)。
 
 ## 引用
 

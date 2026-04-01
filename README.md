@@ -88,7 +88,8 @@ teacher_thing/  # shipped PCA parameters (small .pth files)
 
 ## License
 
-Apache License 2.0 — see [LICENSE](LICENSE). Third-party notices: [NOTICE](NOTICE).
+This repository is distributed under GPL-3.0-only — see [LICENSE](LICENSE).
+Third-party notices and retained upstream attributions are listed in [NOTICE](NOTICE).
 
 ## Citation
 
