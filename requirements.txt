@@ -1,0 +1,6 @@
+# PyTorch: install a build matching your CUDA from https://pytorch.org/ first, then:
+torch>=2.0.0
+torchvision>=0.15.0
+timm>=0.9.12
+numpy>=1.21.0
+PyYAML>=6.0

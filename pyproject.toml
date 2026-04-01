@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gplq"
+version = "0.9.1"
+description = "GPLQ: General, Practical, and Lightning QAT for Vision Transformers (NeurIPS 2025)"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "Apache-2.0" }
+authors = [
+  { name = "Guang Liang" },
+  { name = "Xinyao Liu" },
+  { name = "Jianxin Wu" },
+]
+dependencies = [
+  "torch>=2.0.0",
+  "torchvision>=0.15.0",
+  "timm>=0.9.12",
+  "numpy>=1.21.0",
+  "PyYAML>=6.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/wujx2001/GPLQ"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["gplq*", "models*", "utils*", "tools*"]

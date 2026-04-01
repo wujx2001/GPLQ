@@ -1,0 +1,17 @@
+GPLQ (General, Practical, and Lightning QAT for Vision Transformers)
+Copyright 2025 The GPLQ Authors. Licensed under Apache License 2.0.
+
+This project includes or adapts third-party components:
+
+- models/swin_transformer.py — Swin Transformer implementation derived from
+  Microsoft Swin-Transformer (MIT License). See file header.
+
+- models/vision_transformer.py — Vision Transformer / DeiT-style definitions
+  derived from timm (Ross Wightman) and related works; see file headers for
+  copyright and license notices.
+
+- tools/train_stage1.py — includes notice from Facebook (DeiT / timm training
+  script lineage); see file header.
+
+If you redistribute, retain all original copyright and license notices in
+the respective files.

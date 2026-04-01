@@ -1,0 +1,46 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.Python
+*.so
+.venv/
+venv/
+.env
+
+# Checkpoints (keep shipped PCA under teacher_thing/)
+*.pth
+!teacher_thing/**/*.pth
+
+# Training / eval run directories
+output/
+output_*/
+eval_output/
+eval_output_*/
+wandb/
+runs/
+
+# Logs
+logs/
+*.log
+
+# IDE / OS files
+.idea/
+.vscode/
+*.swp
+.DS_Store
+
+# Local notes / scratch files
+README_local.md
+README_local_*.md
+temp/
+版本说明
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Distribution / packaging
+build/
+dist/
+*.egg-info/
+.eggs/

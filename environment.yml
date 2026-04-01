@@ -1,0 +1,16 @@
+# Conda environment for GPLQ (PyTorch must be installed separately for your CUDA).
+# Usage:
+#   conda env create -f environment.yml
+#   conda activate GPLQ
+#   pip install torch torchvision --index-url https://download.pytorch.org/whl/cu118  # adjust CUDA
+#   pip install -e .
+name: GPLQ
+channels:
+  - defaults
+dependencies:
+  - python=3.10
+  - pip
+  - pip:
+      - timm>=0.9.12
+      - numpy>=1.21.0
+      - PyYAML>=6.0
