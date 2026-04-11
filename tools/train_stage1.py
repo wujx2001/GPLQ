@@ -31,6 +31,7 @@ from utils import datasets, samplers
 from utils.torch_load_compat import torch_load_checkpoint
 from utils import distributed as dist_utils
 from utils import logging as log_utils
+from torchvision import datasets as tv_datasets
 
 from gplq.stage1_qat import model_converter, calibration, losses, pca
 from gplq.utils import engine
@@ -119,6 +120,12 @@ def get_args_parser():
     parser.add_argument('--data-path', default='/datasets01/imagenet_full_size/061417/', type=str, help='dataset path')
     parser.add_argument('--data-set', default='IMNET', choices=['CIFAR', 'IMNET', 'INAT', 'INAT19'], type=str, help='Image Net dataset path')
     parser.add_argument('--inat-category', default='name', choices=['kingdom', 'phylum', 'class', 'order', 'supercategory', 'family', 'genus', 'name'], type=str, help='semantic granularity')
+    parser.add_argument(
+        '--eval-crop-pct',
+        default=None,
+        type=float,
+        help='Override evaluation crop_pct. Example: 0.875 gives Resize(256)+CenterCrop(224) for 224 inputs.',
+    )
     
     # --- Environment and IO ---
     parser.add_argument('--output_dir', default='', help='Path where to save, empty for no saving')
@@ -155,6 +162,19 @@ def get_args_parser():
         default='',
         help='Within each epoch, run full val set after these 1-based training steps (batches). '
         'Space or comma separated, e.g. "10 100 1000 10000". If empty, uses env EVAL_STEPS.',
+    )
+    parser.add_argument(
+        '--act-init-sample-iters',
+        type=int,
+        default=1,
+        help='Number of batches used to initialize activation quantizers before Stage 1 QAT.',
+    )
+    parser.add_argument(
+        '--act-init-split',
+        type=str,
+        default='train_eval',
+        choices=['train', 'val', 'train_eval'],
+        help='Dataset split used for pre-QAT activation initialization.',
     )
     
     return parser
@@ -215,6 +235,33 @@ def _parse_eval_steps_spec(spec: str):
         if tok:
             out.add(int(tok))
     return out if out else None
+
+
+def build_act_init_loader(args, dataset_train, dataset_val):
+    split = getattr(args, "act_init_split", "val")
+    if split == "val":
+        dataset_init = dataset_val
+    elif split == "train":
+        dataset_init = dataset_train
+    elif split == "train_eval":
+        if args.data_set != "IMNET":
+            raise ValueError("--act-init-split=train_eval is only supported for IMNET.")
+        root = os.path.join(args.data_path, "train")
+        dataset_init = tv_datasets.ImageFolder(
+            root,
+            transform=datasets.build_transform(is_train=False, args=args),
+        )
+    else:
+        raise ValueError(f"Unsupported act_init_split={split}")
+
+    return torch.utils.data.DataLoader(
+        dataset_init,
+        sampler=torch.utils.data.SequentialSampler(dataset_init),
+        batch_size=args.batch_size,
+        num_workers=args.num_workers,
+        pin_memory=args.pin_mem,
+        drop_last=False,
+    )
 
 def main(args):
     # =============================================================================
@@ -314,7 +361,18 @@ def main(args):
         
     if args.resume == '' and args.abits > 0:
         print("Starting quantization scale calibration...")
-        calibration.calibrate_activation_quantizers(data_loader_val, model, device, output_dir, sample_iters=1)
+        print(
+            f"Activation init config: split={args.act_init_split}, "
+            f"sample_iters={args.act_init_sample_iters}"
+        )
+        act_init_loader = build_act_init_loader(args, dataset_train, dataset_val)
+        calibration.calibrate_activation_quantizers(
+            act_init_loader,
+            model,
+            device,
+            output_dir,
+            sample_iters=args.act_init_sample_iters,
+        )
         print(f"Calibration finished. Scales saved to {output_dir / 'scales.txt'}")
 
 # =============================================================================
@@ -426,7 +484,7 @@ def main(args):
     if args.resume:
         print(f"Resuming from checkpoint: {args.resume}")
         checkpoint = torch_load_checkpoint(args.resume, map_location='cpu')
-        model_without_ddp.load_state_dict(checkpoint['model'])
+        model_without_ddp.load_state_dict(checkpoint['model'], strict=False)
         if not args.eval:
             optimizer.load_state_dict(checkpoint['optimizer'])
             lr_scheduler.load_state_dict(checkpoint['lr_scheduler'])

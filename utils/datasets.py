@@ -215,7 +215,18 @@ def build_transform(is_train, args):
 
     t = []
     if resize_im:
-        size = int((256 / 224) * args.input_size)
+        eval_crop_pct = getattr(args, "eval_crop_pct", None)
+        if eval_crop_pct is not None:
+            size = int(args.input_size / float(eval_crop_pct))
+        else:
+            # Swin checkpoints are typically evaluated with crop_pct=0.9
+            # (Resize(248) + CenterCrop(224) for 224x224 inputs). Keeping the
+            # generic 256->224 path for Swin underestimates the FP32 baseline
+            # and, in turn, the downstream GPLQ W4A4 result.
+            if getattr(args, "model", "").startswith("swin_"):
+                size = int(args.input_size / 0.9)
+            else:
+                size = int((256 / 224) * args.input_size)
         t.append(
             transforms.Resize(size, interpolation=3),  # to maintain same ratio w.r.t. 224 images
         )

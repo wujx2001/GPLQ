@@ -6,6 +6,7 @@ import torch.nn as nn
 import copy
 from tqdm import tqdm
 from contextlib import suppress
+from torchvision import datasets as tv_datasets
 
 from tools.output_layout import prepare_stage2_output_dir
 
@@ -25,7 +26,7 @@ from gplq.stage2_ptq.quant_model import (
     set_quant_state, 
     compute_quantized_params
 )
-from torch.utils.data import Dataset
+from torch.utils.data import Dataset, DataLoader, Subset
 
 def print_gpu_memory(tag=""):
     """Print the current GPU memory usage."""
@@ -106,14 +107,99 @@ def linear_regression(X, Y, block_id=0):
     
     return W, b, r2_score
 
+
+def iter_compensation_blocks(model):
+    """Yield stage2 compensation targets for both Swin and DeiT-style models."""
+    if hasattr(model, 'layers'):
+        for layer_id in range(len(model.layers)):
+            current_layer = model.layers[layer_id]
+            for block_id in range(len(current_layer.blocks)):
+                yield {
+                    'scope': 'layer',
+                    'layer_id': layer_id,
+                    'block_id': block_id,
+                    'block': current_layer.blocks[block_id],
+                    'block_count': len(current_layer.blocks),
+                    'downsample': getattr(current_layer, 'downsample', None),
+                    'global_block_id': sum(model.depths[:layer_id]) + block_id,
+                }
+    elif hasattr(model, 'blocks'):
+        for block_id in range(len(model.blocks)):
+            yield {
+                'scope': 'blocks',
+                'layer_id': None,
+                'block_id': block_id,
+                'block': model.blocks[block_id],
+                'block_count': len(model.blocks),
+                'downsample': None,
+                'global_block_id': block_id,
+            }
+    else:
+        raise AttributeError(
+            f"Unsupported model structure for Stage 2 compensation: {type(model).__name__}"
+        )
+
+
+def get_compensation_block(model, block_info):
+    if block_info['scope'] == 'layer':
+        return model.layers[block_info['layer_id']].blocks[block_info['block_id']]
+    return model.blocks[block_info['block_id']]
+
+
+def set_compensation_block(model, block_info, new_block):
+    if block_info['scope'] == 'layer':
+        model.layers[block_info['layer_id']].blocks[block_info['block_id']] = new_block
+    else:
+        model.blocks[block_info['block_id']] = new_block
+
+
+def build_calibration_dataset(args):
+    """Build the dataset used for PTQ/QwT calibration.
+
+    Paper setting: randomly sampled images from the ImageNet training split,
+    but using evaluation-style preprocessing instead of training augmentations.
+    """
+    calib_split = getattr(args, 'calib_split', 'train')
+    if args.data_set == 'IMNET':
+        split_root = os.path.join(args.data_path, calib_split)
+        transform = gplq_datasets.build_transform(is_train=False, args=args)
+        return tv_datasets.ImageFolder(split_root, transform=transform)
+    return gplq_datasets.build_dataset(is_train=(calib_split == 'train'), args=args)[0]
+
+
+def build_calibration_loader(args):
+    dataset_calib = build_calibration_dataset(args)
+    sample_count = min(args.compensation_samples, len(dataset_calib))
+
+    generator = torch.Generator()
+    generator.manual_seed(args.seed)
+    perm = torch.randperm(len(dataset_calib), generator=generator)[:sample_count].tolist()
+    subset = Subset(dataset_calib, perm)
+
+    loader = DataLoader(
+        subset,
+        batch_size=args.batch_size,
+        shuffle=False,
+        num_workers=args.num_workers,
+        pin_memory=args.pin_mem,
+        drop_last=False,
+    )
+    return loader, sample_count
+
 def main():
     parser = argparse.ArgumentParser('GPLQ Stage 2 Evaluation', parents=[get_args_parser()])
     
     parser.add_argument('--apply_weight_quant', action='store_true', help='Apply weight quantization in Stage 2')
     parser.add_argument('--apply_compensation', action='store_true', help='Apply QwT linear compensation after PTQ')
     parser.add_argument('--start_block', type=int, default=0, help='First block index that uses linear initialization for compensation')
-    parser.add_argument('--compensation-samples', type=int, default=512, 
+    parser.add_argument('--compensation-samples', type=int, default=512,
                         help='Number of samples used for QwT compensation (default: 512)')
+    parser.add_argument(
+        '--calib-split',
+        default='train',
+        choices=['train', 'val'],
+        help='Dataset split used for PTQ/QwT calibration samples (default: train).',
+    )
     parser.add_argument(
         '--flatten-run-dir',
         action='store_true',
@@ -207,9 +293,15 @@ def main():
         
         print("Initializing weight quantizers...")
         set_quant_state(q_model, weight_quant=True)
-        
+
+        calib_loader, calib_sample_count = build_calibration_loader(args)
+        print(
+            f"Calibration/QwT samples: {calib_sample_count} "
+            f"from {args.calib_split} split"
+        )
+
         calib_data = None
-        for images, _ in data_loader_val:
+        for images, _ in calib_loader:
             calib_data = images.to(device)
             break
             
@@ -229,14 +321,14 @@ def main():
         if args.apply_compensation:
             print("\n=== Stage 2: applying linear compensation (QwT) ===")
             
-            LINEAR_COMPENSATION_SAMPLES = args.compensation_samples
+            LINEAR_COMPENSATION_SAMPLES = calib_sample_count
             print(f"\nCompensation sample count: {LINEAR_COMPENSATION_SAMPLES}")
             print_gpu_memory("Before compensation")
             
             with torch.no_grad():
                 output_t_cpu = []
                 sample_count = 0
-                for i, (image, _) in enumerate(tqdm(data_loader_val, desc="Extracting compensation features")):
+                for i, (image, _) in enumerate(tqdm(calib_loader, desc="Extracting compensation features")):
                     image = image.to(device)
                     with amp_autocast():
                         t_out = q_model.forward_before_blocks(image)
@@ -258,74 +350,87 @@ def main():
             
             output_previous_cpu = output_t
             
-            for layer_id in range(len(q_model.layers)):
-                print(f"Processing layer {layer_id + 1}/{len(q_model.layers)}")
-                current_layer = q_model.layers[layer_id]
-                current_base_layer = base_model.layers[layer_id]
-                
-                for block_id in range(len(current_layer.blocks)):
-                    print(f"  Processing block {block_id + 1}/{len(current_layer.blocks)}")
-                    print_gpu_memory(f"layer{layer_id}_block{block_id}_start")
-                    
-                    feature_set.X = output_previous_cpu
-                    
-                    block = current_layer.blocks[block_id]
-                    base_block = current_base_layer.blocks[block_id]
-                    
-                    all_inputs = []
-                    all_fp_outputs = []
-                    all_quant_outputs = []
-                    
-                    for i, t_out in enumerate(feature_loader):
-                        t_out = t_out.to(device)
-                        
-                        with torch.no_grad(), amp_autocast():
-                            full_precision_out = base_block(t_out)
-                            quant_out = block(t_out)
-                        
-                        all_inputs.append(t_out.cpu())
-                        all_fp_outputs.append(full_precision_out.cpu())
-                        all_quant_outputs.append(quant_out.cpu())
-                    
-                    t_out_tensor = torch.cat(all_inputs, dim=0).to(device)
-                    fp_out_tensor = torch.cat(all_fp_outputs, dim=0).to(device)
-                    quant_out_tensor = torch.cat(all_quant_outputs, dim=0).to(device)
-                    
-                    print_gpu_memory(f"layer{layer_id}_block{block_id}_data_ready")
-                    
-                    global_block_id = sum(q_model.depths[:layer_id]) + block_id
-                    W, b, r2_score = linear_regression(t_out_tensor, fp_out_tensor - quant_out_tensor, block_id=global_block_id)
-                    
-                    del t_out_tensor, fp_out_tensor, quant_out_tensor
-                    torch.cuda.empty_cache()
-                    
-                    current_layer.blocks[block_id] = CompensationBlock(
-                        W=W, b=b, r2_score=r2_score, block=current_layer.blocks[block_id], 
-                        linear_init=True if global_block_id >= args.start_block else False, 
+            comp_targets = list(iter_compensation_blocks(q_model))
+            print(f"Compensation will process {len(comp_targets)} blocks from {type(q_model).__name__}.")
+
+            for target_idx, block_info in enumerate(comp_targets):
+                block_id = block_info['block_id']
+                global_block_id = block_info['global_block_id']
+                scope_prefix = (
+                    f"layer{block_info['layer_id']}_block{block_id}"
+                    if block_info['layer_id'] is not None
+                    else f"block{block_id}"
+                )
+                print(f"Processing block {target_idx + 1}/{len(comp_targets)} (global id {global_block_id})")
+                print_gpu_memory(f"{scope_prefix}_start")
+
+                feature_set.X = output_previous_cpu
+
+                block = get_compensation_block(q_model, block_info)
+                base_block = get_compensation_block(base_model, block_info)
+
+                all_inputs = []
+                all_fp_outputs = []
+                all_quant_outputs = []
+
+                for i, t_out in enumerate(feature_loader):
+                    t_out = t_out.to(device)
+
+                    with torch.no_grad(), amp_autocast():
+                        full_precision_out = base_block(t_out)
+                        quant_out = block(t_out)
+
+                    all_inputs.append(t_out.cpu())
+                    all_fp_outputs.append(full_precision_out.cpu())
+                    all_quant_outputs.append(quant_out.cpu())
+
+                t_out_tensor = torch.cat(all_inputs, dim=0).to(device)
+                fp_out_tensor = torch.cat(all_fp_outputs, dim=0).to(device)
+                quant_out_tensor = torch.cat(all_quant_outputs, dim=0).to(device)
+
+                print_gpu_memory(f"{scope_prefix}_data_ready")
+
+                W, b, r2_score = linear_regression(
+                    t_out_tensor, fp_out_tensor - quant_out_tensor, block_id=global_block_id
+                )
+
+                del t_out_tensor, fp_out_tensor, quant_out_tensor
+                torch.cuda.empty_cache()
+
+                set_compensation_block(
+                    q_model,
+                    block_info,
+                    CompensationBlock(
+                        W=W, b=b, r2_score=r2_score, block=get_compensation_block(q_model, block_info),
+                        linear_init=True if global_block_id >= args.start_block else False,
                         local_rank=0, block_id=global_block_id
                     )
-                    q_model.to(device)
-                    
-                    print_gpu_memory(f"layer{layer_id}_block{block_id}_comp_done")
-                    
-                    qwerty_block = current_layer.blocks[block_id]
-                    next_block_inputs = []
-                    
-                    for i, t_out in enumerate(feature_loader):
-                        t_out = t_out.to(device)
-                        with torch.no_grad(), amp_autocast():
-                            previous_out = qwerty_block(t_out)
-                            
-                            if (current_layer.downsample is not None) and (block_id == len(current_layer.blocks)-1):
-                                previous_out = current_layer.downsample(previous_out)
-                        
-                        next_block_inputs.append(previous_out.cpu())
-                    
-                    output_previous_cpu = torch.cat(next_block_inputs, dim=0)
-                    
-                    del all_inputs, all_fp_outputs, all_quant_outputs, next_block_inputs
-                    torch.cuda.empty_cache()
-                    print_gpu_memory(f"layer{layer_id}_block{block_id}_end")
+                )
+                q_model.to(device)
+
+                print_gpu_memory(f"{scope_prefix}_comp_done")
+
+                qwerty_block = get_compensation_block(q_model, block_info)
+                next_block_inputs = []
+
+                for i, t_out in enumerate(feature_loader):
+                    t_out = t_out.to(device)
+                    with torch.no_grad(), amp_autocast():
+                        previous_out = qwerty_block(t_out)
+
+                        if (
+                            block_info['downsample'] is not None
+                            and block_id == block_info['block_count'] - 1
+                        ):
+                            previous_out = block_info['downsample'](previous_out)
+
+                    next_block_inputs.append(previous_out.cpu())
+
+                output_previous_cpu = torch.cat(next_block_inputs, dim=0)
+
+                del all_inputs, all_fp_outputs, all_quant_outputs, next_block_inputs
+                torch.cuda.empty_cache()
+                print_gpu_memory(f"{scope_prefix}_end")
             
             print_gpu_memory("After compensation")
             
