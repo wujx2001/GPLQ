@@ -14,5 +14,16 @@ This project includes or adapts third-party components:
 - tools/train_stage1.py — includes notice from Facebook (DeiT / timm training
   script lineage); see file header.
 
+- Quantization and compensation workflow in this repository also draws on
+  ideas and/or code organization from RepQ-ViT
+  (https://github.com/zkkli/RepQ-ViT) and QwT
+  (https://github.com/wujx2001/QwT). Please retain upstream notices where
+  applicable.
+
+- Stage-1 distillation and related training design also draw on ideas and/or
+  references from DTL (https://github.com/heekhero/DTL) and the TCS paper
+  (https://ojs.aaai.org/index.php/AAAI/article/view/34457). Please retain
+  upstream notices and citations where applicable.
+
 If you redistribute this repository or derivatives, retain all original
 copyright and license notices in the respective files.

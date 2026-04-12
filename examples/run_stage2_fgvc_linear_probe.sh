@@ -9,6 +9,7 @@ STAGE1_CHECKPOINT_PATH="${STAGE1_CHECKPOINT_PATH:-/path/to/stage1/best_checkpoin
 DATASET_NAME="${DATASET_NAME:-food101}"
 MODEL_NAME="${MODEL_NAME:-swin_tiny_patch4_window7_224}"
 CUDA_VISIBLE_DEVICES="${CUDA_VISIBLE_DEVICES:-0}"
+EVAL_TOOL="${EVAL_TOOL:-}"
 
 OUT_BASE="${OUT_DIR:-./eval_output_fgvc_${MODEL_NAME}_${DATASET_NAME}}"
 TS="$(date +%Y%m%d-%H%M%S)"
@@ -26,7 +27,15 @@ fi
 mkdir -p "${RUN_DIR}"
 echo "Stage2 FGVC run directory: ${RUN_DIR}"
 
-CUDA_VISIBLE_DEVICES="${CUDA_VISIBLE_DEVICES}" python tools/evaluate_stage2_fgvc_linear_probe.py \
+if [[ -z "${EVAL_TOOL}" ]]; then
+  if [[ "${MODEL_NAME}" == deit_* ]]; then
+    EVAL_TOOL="tools/evaluate_stage2_fgvc_linear_probe_deit.py"
+  else
+    EVAL_TOOL="tools/evaluate_stage2_fgvc_linear_probe.py"
+  fi
+fi
+
+CUDA_VISIBLE_DEVICES="${CUDA_VISIBLE_DEVICES}" python "${EVAL_TOOL}" \
   --model "${MODEL_NAME}" \
   --data-path "${DATA_PATH}" \
   --data-set "${DATASET_NAME}" \

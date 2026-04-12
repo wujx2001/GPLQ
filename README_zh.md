@@ -55,7 +55,21 @@ export PYTHONPATH="${PYTHONPATH}:$(pwd)"
 
 - **ImageNet**：默认使用标准的 `train/` 与 `val/` 目录结构。
 - **FP32 预训练权重**：请准备对应的 Swin / DeiT 权重，并在 Stage 1 中通过 `--finetune` 指定路径。
-- **TCS 的 PCA 参数**：仓库在 `teacher_thing/` 下提供了 Swin-T/S/B/L 的预计算 PCA 张量（256 components）。如果不指定 `--pca_params`，也可以在运行时自动生成。
+- **TCS 的 PCA 参数**：仓库在 `teacher_thing/` 下提供了 Swin-T/S/B/L 的预计算 PCA 张量（256 components）。DeiT 默认不附带 PCA 文件，`PCA_PARAMS` 或 `--pca_params` 留空时会在运行时自动生成。
+
+## 支持的骨干网络
+
+当前 release 为 Swin 和 DeiT 骨干提供了一套统一的 Stage 1 / Stage 2 脚本接口。切换到其他骨干时，主要改这几个变量即可：`MODEL_NAME`、`TEACHER_MODEL`、`FP32_WEIGHTS`，以及可选的 `PCA_PARAMS`。
+
+| 系列 | `MODEL_NAME` | `TEACHER_MODEL` | PCA |
+|------|---------------|-----------------|-----|
+| Swin-T | `swin_tiny_patch4_window7_224` | 与 `MODEL_NAME` 相同 | `./teacher_thing/swin_tiny_patch4_window7_224/tiny_avg/pca_params_256.pth` |
+| Swin-S | `swin_small_patch4_window7_224` | 与 `MODEL_NAME` 相同 | `./teacher_thing/swin_small_patch4_window7_224/small_avg/pca_params_256.pth` |
+| Swin-B | `swin_base_patch4_window7_224` | 与 `MODEL_NAME` 相同 | `./teacher_thing/swin_base_patch4_window7_224/base_avg/pca_params_256.pth` |
+| Swin-L | `swin_large_patch4_window7_224` | 与 `MODEL_NAME` 相同 | `./teacher_thing/swin_large_patch4_window7_224/large_avg/pca_params_256.pth` |
+| DeiT-T | `deit_tiny_patch16_224` | 与 `MODEL_NAME` 相同 | 自动生成 |
+| DeiT-S | `deit_small_patch16_224` | 与 `MODEL_NAME` 相同 | 自动生成 |
+| DeiT-B | `deit_base_patch16_224` | 与 `MODEL_NAME` 相同 | 自动生成 |
 
 ## 快速开始
 
@@ -69,8 +83,23 @@ bash examples/run_stage1_qat.sh
 
 ```bash
 export IMAGENET_ROOT=/data/imagenet
-export FP32_WEIGHTS=/data/weights/swin_tiny_patch4_window7_224.pth
+export MODEL_NAME=swin_small_patch4_window7_224
+export TEACHER_MODEL=${MODEL_NAME}
+export FP32_WEIGHTS=/data/weights/${MODEL_NAME}.pth
+export PCA_PARAMS=./teacher_thing/swin_small_patch4_window7_224/small_avg/pca_params_256.pth
 export NUM_GPUS=8
+bash examples/run_stage1_qat.sh
+```
+
+DeiT 版本示例：
+
+```bash
+export IMAGENET_ROOT=/data/imagenet
+export MODEL_NAME=deit_base_patch16_224
+export TEACHER_MODEL=${MODEL_NAME}
+export FP32_WEIGHTS=/data/weights/${MODEL_NAME}.pth
+unset PCA_PARAMS
+bash examples/run_stage1_qat.sh
 ```
 
 ### Stage 2：ImageNet 验证集上的权重量化与补偿
@@ -83,7 +112,9 @@ bash examples/run_stage2_ptq.sh
 
 ```bash
 export IMAGENET_ROOT=/data/imagenet
+export MODEL_NAME=swin_large_patch4_window7_224
 export STAGE1_CKPT=/path/to/stage1/.../best_checkpoint.pth
+bash examples/run_stage2_ptq.sh
 ```
 
 这里的 `--data-path` 应该指向 ImageNet 根目录，也就是同时包含 `train/` 和 `val/` 子目录的路径。
@@ -97,7 +128,17 @@ bash examples/run_stage2_fgvc_linear_probe.sh
 DeiT 版本可使用：
 
 ```bash
-python tools/evaluate_stage2_fgvc_linear_probe_deit.py --help
+bash examples/run_stage2_fgvc_deit.sh
+```
+
+例如：
+
+```bash
+export DATA_PATH=/path/to/FGVC_root
+export DATASET_NAME=food101
+export MODEL_NAME=deit_base_patch16_224
+export STAGE1_CHECKPOINT_PATH=/path/to/stage1/.../best_checkpoint.pth
+bash examples/run_stage2_fgvc_deit.sh
 ```
 
 ### Detection
@@ -178,6 +219,17 @@ configs/        detection configs for COCO experiments
 
 本仓库整体采用 `GPL-3.0-only` 许可证，详见 [LICENSE](LICENSE)。
 第三方来源说明与保留的上游署名见 [NOTICE](NOTICE)。
+
+## 致谢
+
+本仓库的部分思路和/或代码实现参考了以下开源工作：
+
+- [RepQ-ViT](https://github.com/zkkli/RepQ-ViT)
+- [QwT](https://github.com/wujx2001/QwT)
+- [DTL](https://github.com/heekhero/DTL)
+- [TCS](https://ojs.aaai.org/index.php/AAAI/article/view/34457)
+
+感谢原作者公开他们的论文与代码实现。
 
 ## 引用
 

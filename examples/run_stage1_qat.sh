@@ -7,33 +7,58 @@ cd "$(dirname "$0")/.."
 export PYTHONPATH="${PYTHONPATH:-}:$(pwd)"
 
 # ---- User configuration ----
+MODEL_NAME="${MODEL_NAME:-swin_tiny_patch4_window7_224}"
+TEACHER_MODEL="${TEACHER_MODEL:-${MODEL_NAME}}"
 IMAGENET_ROOT="${IMAGENET_ROOT:-${IMAGENET_TRAIN:-/path/to/imagenet}}"
-FP32_WEIGHTS="${FP32_WEIGHTS:-/path/to/swin_tiny_patch4_window7_224.pth}"
+FP32_WEIGHTS="${FP32_WEIGHTS:-/path/to/${MODEL_NAME}.pth}"
 NUM_GPUS="${NUM_GPUS:-1}"
 MASTER_PORT="${MASTER_PORT:-29532}"
+BATCH_SIZE="${BATCH_SIZE:-16}"
 
-# Pre-computed PCA (shipped under teacher_thing/ for Swin-T/S/B/L)
-PCA_PARAMS="${PCA_PARAMS:-./teacher_thing/swin_tiny_patch4_window7_224/tiny_avg/pca_params_256.pth}"
-OUT_DIR="${OUT_DIR:-./output/stage1_swin_tiny_w32a4}"
+DEFAULT_PCA_PARAMS=""
+case "${MODEL_NAME}" in
+  swin_tiny_patch4_window7_224)
+    DEFAULT_PCA_PARAMS="./teacher_thing/swin_tiny_patch4_window7_224/tiny_avg/pca_params_256.pth"
+    ;;
+  swin_small_patch4_window7_224)
+    DEFAULT_PCA_PARAMS="./teacher_thing/swin_small_patch4_window7_224/small_avg/pca_params_256.pth"
+    ;;
+  swin_base_patch4_window7_224)
+    DEFAULT_PCA_PARAMS="./teacher_thing/swin_base_patch4_window7_224/base_avg/pca_params_256.pth"
+    ;;
+  swin_large_patch4_window7_224)
+    DEFAULT_PCA_PARAMS="./teacher_thing/swin_large_patch4_window7_224/large_avg/pca_params_256.pth"
+    ;;
+esac
 
-# Create base output directory if it doesn't exist
+# Pre-computed PCA is shipped for Swin-T/S/B/L. DeiT defaults to auto-generation.
+PCA_PARAMS="${PCA_PARAMS:-${DEFAULT_PCA_PARAMS}}"
+OUT_DIR="${OUT_DIR:-./output/stage1_${MODEL_NAME}_w32a4}"
+
 mkdir -p "${OUT_DIR}"
 
+PCA_ARGS=()
+if [[ -n "${PCA_PARAMS}" ]]; then
+  PCA_ARGS=(--pca_params "${PCA_PARAMS}")
+else
+  echo "PCA_PARAMS not set; Stage 1 will auto-generate PCA parameters for ${MODEL_NAME}."
+fi
+
 torchrun --nproc_per_node="${NUM_GPUS}" --master_port="${MASTER_PORT}" tools/train_stage1.py \
-  --model swin_tiny_patch4_window7_224 \
+  --model "${MODEL_NAME}" \
   --epochs 1 --warmup-epochs 0 --weight-decay 0. \
-  --batch-size 16 \
+  --batch-size "${BATCH_SIZE}" \
   --data-path "${IMAGENET_ROOT}" \
   --lr 5e-6 --min-lr 5e-6 --pin-mem \
   --distillation-alpha 0.1 \
   --distillation-type tcs \
-  --teacher-model swin_tiny_patch4_window7_224 \
+  --teacher-model "${TEACHER_MODEL}" \
   --output_dir "${OUT_DIR}" \
-  --pca_params "${PCA_PARAMS}" \
   --finetune "${FP32_WEIGHTS}" \
   --wbits -1 --abits 4 \
   --clip-grad 1.0 \
   --act-channel-wise \
+  "${PCA_ARGS[@]}" \
   --use-amp
 
 CHECKPOINT_DIR=$(ls -td "${OUT_DIR}"/model_* 2>/dev/null | head -1 || true)

@@ -43,7 +43,21 @@ export PYTHONPATH="${PYTHONPATH}:$(pwd)"
 
 - **ImageNet**: standard `train/` and `val/` folder layout.
 - **FP32 backbone weights**: use your own Swin / DeiT checkpoints, or download from [timm](https://github.com/huggingface/pytorch-image-models) / official releases. Pass the path to `--finetune` in Stage 1.
-- **PCA for TCS**: this repo ships precomputed PCA tensors under `teacher_thing/` for Swin-T/S/B/L (256 components). You can also leave `--pca_params` empty to auto-generate (see `train_stage1.py` help).
+- **PCA for TCS**: this repo ships precomputed PCA tensors under `teacher_thing/` for Swin-T/S/B/L (256 components). DeiT defaults to auto-generating PCA if `PCA_PARAMS` / `--pca_params` is left empty.
+
+## Supported backbones
+
+The released scripts expose one shared Stage 1 / Stage 2 interface for Swin and DeiT backbones. Switch backbones by setting `MODEL_NAME`, `TEACHER_MODEL`, `FP32_WEIGHTS`, and optionally `PCA_PARAMS`.
+
+| Family | `MODEL_NAME` | `TEACHER_MODEL` | Shipped PCA |
+|--------|---------------|-----------------|-------------|
+| Swin-T | `swin_tiny_patch4_window7_224` | same as `MODEL_NAME` | `./teacher_thing/swin_tiny_patch4_window7_224/tiny_avg/pca_params_256.pth` |
+| Swin-S | `swin_small_patch4_window7_224` | same as `MODEL_NAME` | `./teacher_thing/swin_small_patch4_window7_224/small_avg/pca_params_256.pth` |
+| Swin-B | `swin_base_patch4_window7_224` | same as `MODEL_NAME` | `./teacher_thing/swin_base_patch4_window7_224/base_avg/pca_params_256.pth` |
+| Swin-L | `swin_large_patch4_window7_224` | same as `MODEL_NAME` | `./teacher_thing/swin_large_patch4_window7_224/large_avg/pca_params_256.pth` |
+| DeiT-T | `deit_tiny_patch16_224` | same as `MODEL_NAME` | auto-generate |
+| DeiT-S | `deit_small_patch16_224` | same as `MODEL_NAME` | auto-generate |
+| DeiT-B | `deit_base_patch16_224` | same as `MODEL_NAME` | auto-generate |
 
 ## Quick start (shell examples)
 
@@ -52,25 +66,55 @@ export PYTHONPATH="${PYTHONPATH}:$(pwd)"
 | Stage 1 — activation QAT | `bash examples/run_stage1_qat.sh` |
 | Stage 2 — weight PTQ + compensation (ImageNet val) | `bash examples/run_stage2_ptq.sh` |
 | FGVC — linear probe + Stage 2 | `bash examples/run_stage2_fgvc_linear_probe.sh` |
+| FGVC — DeiT wrapper | `bash examples/run_stage2_fgvc_deit.sh` |
 | Detection — Stage 1 QAT | `bash examples/run_detection_stage1.sh` |
 | Detection — Stage 2 PTQ / eval | `bash examples/run_detection_stage2.sh /path/to/stage1_checkpoint.pth` |
 
-Set environment variables in the scripts or export them before running, e.g.:
+Set environment variables in the scripts or export them before running.
+
+Stage 1 example (`Swin-S`):
 
 ```bash
 export IMAGENET_ROOT=/data/imagenet
-export FP32_WEIGHTS=/data/weights/swin_tiny_patch4_window7_224.pth
+export MODEL_NAME=swin_small_patch4_window7_224
+export TEACHER_MODEL=${MODEL_NAME}
+export FP32_WEIGHTS=/data/weights/${MODEL_NAME}.pth
+export PCA_PARAMS=./teacher_thing/swin_small_patch4_window7_224/small_avg/pca_params_256.pth
 export NUM_GPUS=8
 bash examples/run_stage1_qat.sh
 ```
 
+Stage 1 example (`DeiT-B`, auto-generated PCA):
+
 ```bash
 export IMAGENET_ROOT=/data/imagenet
+export MODEL_NAME=deit_base_patch16_224
+export TEACHER_MODEL=${MODEL_NAME}
+export FP32_WEIGHTS=/data/weights/${MODEL_NAME}.pth
+unset PCA_PARAMS
+bash examples/run_stage1_qat.sh
+```
+
+Stage 2 example (`Swin-L` or `DeiT`, same script):
+
+```bash
+export IMAGENET_ROOT=/data/imagenet
+export MODEL_NAME=swin_large_patch4_window7_224
 export STAGE1_CKPT=/path/to/stage1/.../best_checkpoint.pth
 bash examples/run_stage2_ptq.sh
 ```
 
 `--data-path` should point to the ImageNet root directory that contains both `train/` and `val/`.
+
+FGVC example (`DeiT-B`):
+
+```bash
+export DATA_PATH=/path/to/FGVC_root
+export DATASET_NAME=food101
+export MODEL_NAME=deit_base_patch16_224
+export STAGE1_CHECKPOINT_PATH=/path/to/stage1/.../best_checkpoint.pth
+bash examples/run_stage2_fgvc_deit.sh
+```
 
 ## Main entry points
 
@@ -132,6 +176,17 @@ configs/        # detection configs for COCO experiments
 
 This repository is distributed under GPL-3.0-only — see [LICENSE](LICENSE).
 Third-party notices and retained upstream attributions are listed in [NOTICE](NOTICE).
+
+## Acknowledgements
+
+This repository builds on ideas and/or code from:
+
+- [RepQ-ViT](https://github.com/zkkli/RepQ-ViT)
+- [QwT](https://github.com/wujx2001/QwT)
+- [DTL](https://github.com/heekhero/DTL)
+- [TCS](https://ojs.aaai.org/index.php/AAAI/article/view/34457)
+
+We thank the original authors for making their work and code publicly available.
 
 ## Citation
 
