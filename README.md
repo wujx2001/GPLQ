@@ -52,21 +52,25 @@ export PYTHONPATH="${PYTHONPATH}:$(pwd)"
 | Stage 1 — activation QAT | `bash examples/run_stage1_qat.sh` |
 | Stage 2 — weight PTQ + compensation (ImageNet val) | `bash examples/run_stage2_ptq.sh` |
 | FGVC — linear probe + Stage 2 | `bash examples/run_stage2_fgvc_linear_probe.sh` |
+| Detection — Stage 1 QAT | `bash examples/run_detection_stage1.sh` |
+| Detection — Stage 2 PTQ / eval | `bash examples/run_detection_stage2.sh /path/to/stage1_checkpoint.pth` |
 
 Set environment variables in the scripts or export them before running, e.g.:
 
 ```bash
-export IMAGENET_TRAIN=/data/imagenet/train
+export IMAGENET_ROOT=/data/imagenet
 export FP32_WEIGHTS=/data/weights/swin_tiny_patch4_window7_224.pth
 export NUM_GPUS=8
 bash examples/run_stage1_qat.sh
 ```
 
 ```bash
-export IMAGENET_VAL=/data/imagenet/val
+export IMAGENET_ROOT=/data/imagenet
 export STAGE1_CKPT=/path/to/stage1/.../best_checkpoint.pth
 bash examples/run_stage2_ptq.sh
 ```
+
+`--data-path` should point to the ImageNet root directory that contains both `train/` and `val/`.
 
 ## Main entry points
 
@@ -74,16 +78,54 @@ bash examples/run_stage2_ptq.sh
 - `tools/evaluate_stage2.py` — Stage 2 on ImageNet validation  
 - `tools/evaluate_stage2_fgvc_linear_probe.py` — downstream FGVC protocol from the paper  
 - `tools/evaluate_stage2_fgvc_linear_probe_deit.py` — DeiT variant  
+- `tools/train_detection.py` — detection QAT entry via an external MMDetection 3.x checkout
+- `tools/test_detection.py` — detection PTQ / evaluation entry via an external MMDetection 3.x checkout
+
+## Detection
+
+Detection support is included under `gplqdet/`, `configs/detection/`, and the detection launchers in `tools/` / `examples/`.
+It does not vendor MMDetection. Instead, point this repo to your MMDetection 3.x checkout:
+
+```bash
+export GPLQDET_MMDET_ROOT=/path/to/mmdetection
+export GPLQDET_DATA_ROOT=/path/to/coco
+```
+
+The detection configs cover the main COCO experiment families used in this project, including:
+
+- Swin-T `1x`
+- Swin-T `ms-crop-3x`
+- Swin-S `amp-ms-crop-3x`
+
+Representative configs:
+
+- `configs/detection/mask-rcnn_swin-t-p4-w7_fpn_1x_coco_gplq_stage1.py`
+- `configs/detection/mask-rcnn_swin-t-p4-w7_fpn_1x_coco_gplq_stage2.py`
+- `configs/detection/mask-rcnn_swin-t-p4-w7_fpn_gplq_stage1_ms-crop-3x_coco.py`
+- `configs/detection/mask-rcnn_swin-t-p4-w7_fpn_gplq_stage2_ms-crop-3x_coco.py`
+- `configs/detection/mask-rcnn_swin-s-p4-w7_fpn_gplq_stage1_amp-ms-crop-3x_coco.py`
+- `configs/detection/mask-rcnn_swin-s-p4-w7_fpn_gplq_stage2_amp-ms-crop-3x_coco.py`
+
+Examples:
+
+```bash
+bash examples/run_detection_stage1.sh
+bash examples/run_detection_stage2.sh /path/to/stage1_checkpoint.pth
+```
+
+An additional customizable Stage 1 launcher is provided under `examples/run_detection_stage1_custom.sh`.
 
 ## Project layout
 
 ```
 gplq/           # core: stage1_qat, stage2_ptq, engine
+gplqdet/        # detection hooks and quantization wrappers for MMDetection 3.x
 models/         # Swin & ViT definitions registered with timm
 utils/          # data, distributed helpers
 tools/          # training / evaluation scripts
 examples/       # minimal runnable shell examples
 teacher_thing/  # shipped PCA parameters (small .pth files)
+configs/        # detection configs for COCO experiments
 ```
 
 ## License

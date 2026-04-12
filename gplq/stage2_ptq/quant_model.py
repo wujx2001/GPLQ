@@ -65,6 +65,21 @@ def set_quant_state(model, weight_quant=False):
         if isinstance(m, (QuantConv2d, QuantLinear)):
             m.set_quant_state(weight_quant)
 
+def initialize_weight_quantizers(model):
+    """Initialize PTQ weight quantizers directly from the module weights."""
+    initialized = 0
+    for module in model.modules():
+        if not isinstance(module, (QuantConv2d, QuantLinear)):
+            continue
+        quantizer = module.weight_quantizer
+        quantizer.delta, quantizer.zero_point = quantizer.init_quantization_scale(
+            module.weight.detach(),
+            quantizer.channel_wise,
+        )
+        quantizer.inited = True
+        initialized += 1
+    return initialized
+
 # =============================================================================
 # =============================================================================
 def compute_quantized_params(model, local_rank=0, log_file=None):

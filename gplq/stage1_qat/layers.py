@@ -117,7 +117,8 @@ class _ActQ(nn.Module):
                 self.beta = None
         # calibration state: 0=collect, 1=quantize
         self.register_buffer('init_state', torch.zeros(1))
-        self.act_samples = [] if self.learned else None # Only collect if learned
+        # Static quantization still needs calibration samples even when alpha/beta are frozen.
+        self.act_samples = []
 
     def _get_default_kwargs_q(self, kwargs_q, layer_type):
         default = {'nbits': 8, 'learned': True, 'mixpre': False} # Default settings
@@ -154,10 +155,6 @@ class _ActQ(nn.Module):
     @torch.no_grad()
     def initialize_scale_offset(self, device):
         """Initializes alpha and beta based on collected activation samples."""
-        if not self.learned:
-            # print("Warning: initialize_scale_offset called but learned=False. Skipping.")
-            self.init_state.fill_(1)
-            return
         if self.init_state.item() == 1:
              # print("Warning: Already initialized.")
              return
@@ -355,16 +352,13 @@ class QuantAct(_ActQ): # Inherit from the base class
 
     def forward(self, x):
         # --- Calibration Collection ---
-        if self.learned and self.init_state.item() == 0:
+        if self.init_state.item() == 0:
             if self.act_samples is not None:
                  sample = x.detach().cpu()
                  self.act_samples.append(sample)
             return x
 
         # --- Initialization & Parameter Checks ---
-        if self.learned and self.init_state.item() == 0:
-             print(f"Warning: QuantAct layer {self.extra_repr()} learned=True but init_state=0. Passing through.")
-             return x
         if (self.channel_wise and self.alpha is None) or \
            (not self.channel_wise and not hasattr(self, 'alpha')):
              print(f"Warning: QuantAct parameters missing. Passing through. Layer: {self.extra_repr()}")

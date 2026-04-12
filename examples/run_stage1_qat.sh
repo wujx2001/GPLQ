@@ -7,7 +7,7 @@ cd "$(dirname "$0")/.."
 export PYTHONPATH="${PYTHONPATH:-}:$(pwd)"
 
 # ---- User configuration ----
-IMAGENET_TRAIN="${IMAGENET_TRAIN:-/path/to/imagenet/train}"
+IMAGENET_ROOT="${IMAGENET_ROOT:-${IMAGENET_TRAIN:-/path/to/imagenet}}"
 FP32_WEIGHTS="${FP32_WEIGHTS:-/path/to/swin_tiny_patch4_window7_224.pth}"
 NUM_GPUS="${NUM_GPUS:-1}"
 MASTER_PORT="${MASTER_PORT:-29532}"
@@ -23,7 +23,7 @@ torchrun --nproc_per_node="${NUM_GPUS}" --master_port="${MASTER_PORT}" tools/tra
   --model swin_tiny_patch4_window7_224 \
   --epochs 1 --warmup-epochs 0 --weight-decay 0. \
   --batch-size 16 \
-  --data-path "${IMAGENET_TRAIN}" \
+  --data-path "${IMAGENET_ROOT}" \
   --lr 5e-6 --min-lr 5e-6 --pin-mem \
   --distillation-alpha 0.1 \
   --distillation-type tcs \

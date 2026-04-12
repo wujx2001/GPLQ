@@ -27,4 +27,4 @@ Homepage = "https://github.com/Salvatore-Love/GPLQ"
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["gplq*", "models*", "utils*", "tools*"]
+include = ["gplq*", "gplqdet*", "models*", "utils*", "tools*"]
