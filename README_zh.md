@@ -68,7 +68,7 @@ bash examples/run_stage1_qat.sh
 运行前通常需要设置：
 
 ```bash
-export IMAGENET_TRAIN=/data/imagenet/train
+export IMAGENET_ROOT=/data/imagenet
 export FP32_WEIGHTS=/data/weights/swin_tiny_patch4_window7_224.pth
 export NUM_GPUS=8
 ```
@@ -82,9 +82,11 @@ bash examples/run_stage2_ptq.sh
 常见环境变量示例：
 
 ```bash
-export IMAGENET_VAL=/data/imagenet/val
+export IMAGENET_ROOT=/data/imagenet
 export STAGE1_CKPT=/path/to/stage1/.../best_checkpoint.pth
 ```
+
+这里的 `--data-path` 应该指向 ImageNet 根目录，也就是同时包含 `train/` 和 `val/` 子目录的路径。
 
 ### FGVC 下游实验
 
@@ -95,7 +97,16 @@ bash examples/run_stage2_fgvc_linear_probe.sh
 DeiT 版本可使用：
 
 ```bash
-bash examples/run_stage2_fgvc_deit.sh
+python tools/evaluate_stage2_fgvc_linear_probe_deit.py --help
+```
+
+### Detection
+
+```bash
+export GPLQDET_MMDET_ROOT=/path/to/mmdetection
+export GPLQDET_DATA_ROOT=/path/to/coco
+bash examples/run_detection_stage1.sh
+bash examples/run_detection_stage2.sh /path/to/stage1_checkpoint.pth
 ```
 
 ## 输出文件
@@ -113,16 +124,54 @@ bash examples/run_stage2_fgvc_deit.sh
 - `tools/evaluate_stage2.py`：Stage 2 ImageNet 评测入口
 - `tools/evaluate_stage2_fgvc_linear_probe.py`：论文中的 FGVC 线性探测协议
 - `tools/evaluate_stage2_fgvc_linear_probe_deit.py`：DeiT 版本的 FGVC 流程
+- `tools/train_detection.py`：基于外部 MMDetection 3.x 的 detection QAT 入口
+- `tools/test_detection.py`：基于外部 MMDetection 3.x 的 detection PTQ / 测试入口
+
+## Detection
+
+仓库已经包含 detection 相关代码，位于 `gplqdet/`、`configs/detection/`，以及 `tools/` / `examples/` 下的 detection 入口脚本。
+这里不会内置 MMDetection，需要你自己准备一个 MMDetection 3.x 仓库，并通过环境变量指定：
+
+```bash
+export GPLQDET_MMDET_ROOT=/path/to/mmdetection
+export GPLQDET_DATA_ROOT=/path/to/coco
+```
+
+`configs/detection/` 中已经补齐了本项目使用的主要 COCO detection 配置族，包括：
+
+- Swin-T `1x`
+- Swin-T `ms-crop-3x`
+- Swin-S `amp-ms-crop-3x`
+
+代表性配置包括：
+
+- `configs/detection/mask-rcnn_swin-t-p4-w7_fpn_1x_coco_gplq_stage1.py`
+- `configs/detection/mask-rcnn_swin-t-p4-w7_fpn_1x_coco_gplq_stage2.py`
+- `configs/detection/mask-rcnn_swin-t-p4-w7_fpn_gplq_stage1_ms-crop-3x_coco.py`
+- `configs/detection/mask-rcnn_swin-t-p4-w7_fpn_gplq_stage2_ms-crop-3x_coco.py`
+- `configs/detection/mask-rcnn_swin-s-p4-w7_fpn_gplq_stage1_amp-ms-crop-3x_coco.py`
+- `configs/detection/mask-rcnn_swin-s-p4-w7_fpn_gplq_stage2_amp-ms-crop-3x_coco.py`
+
+运行示例：
+
+```bash
+bash examples/run_detection_stage1.sh
+bash examples/run_detection_stage2.sh /path/to/stage1_checkpoint.pth
+```
+
+另外保留了一个可自定义的 Stage 1 启动脚本：`examples/run_detection_stage1_custom.sh`。
 
 ## 项目结构
 
 ```text
 gplq/           core implementation: stage1_qat, stage2_ptq, engine
+gplqdet/        detection hooks and quantization wrappers for MMDetection 3.x
 models/         Swin and ViT definitions registered with timm
 utils/          data pipeline and distributed utilities
 tools/          training and evaluation entry points
 examples/       minimal runnable shell examples
 teacher_thing/  shipped PCA parameters for TCS
+configs/        detection configs for COCO experiments
 ```
 
 ## 许可证

@@ -4,10 +4,10 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 export PYTHONPATH="${PYTHONPATH:-}:$(pwd)"
 
-IMAGENET_VAL="${IMAGENET_VAL:-/dev/shm/imagenet}"
+IMAGENET_ROOT="${IMAGENET_ROOT:-${IMAGENET_VAL:-/dev/shm/imagenet}}"
 STAGE1_CKPT="${STAGE1_CKPT:-/path/to/stage1/best_checkpoint.pth}"
 OUT_BASE="${OUT_DIR:-./eval_output/swin_tiny_w4a4_qwt}"
-COMPENSATION_SAMPLES="${COMPENSATION_SAMPLES:-4096}"
+COMPENSATION_SAMPLES="${COMPENSATION_SAMPLES:-512}"
 BATCH_SIZE="${BATCH_SIZE:-64}"
 
 TS="$(date +%Y%m%d-%H%M%S)"
@@ -19,7 +19,7 @@ echo "Logging to: ${RUN_DIR}/output.txt"
 
 python tools/evaluate_stage2.py \
   --model swin_tiny_patch4_window7_224 \
-  --data-path "${IMAGENET_VAL}" \
+  --data-path "${IMAGENET_ROOT}" \
   --batch-size "${BATCH_SIZE}" \
   --output_dir "${RUN_DIR}" \
   --flatten-run-dir \

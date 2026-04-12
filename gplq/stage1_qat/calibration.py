@@ -94,10 +94,6 @@ def calibrate_activation_quantizers(data_loader, model, device, output_dir, samp
             assert hasattr(m_init, 'initialize_scale_offset'), f"{name} missing initialize_scale_offset method"
 
             samples = m_init.act_samples
-            if samples is None:
-                 print(f"Warning: {name} has act_samples=None (learned=False?). Skipping initialization.")
-                 continue
-
             if len(samples) < 1:
                 print(f"Warning: {name}: No valid samples collected during {sample_iters} iterations. Skipping initialization.")
                 m_init.alpha = None

@@ -144,7 +144,7 @@ def get_args_parser():
     parser.add_argument('--act-channel-wise', action='store_true', default=False, help='Use channel-wise quantization for activations')
     parser.add_argument('--act-unsigned', action='store_true', default=False, help='Using unsigned activations')
     parser.add_argument('--use-offset', action='store_true', default=False, help='Using offset for quantization')
-    parser.add_argument('--fixed-scale', action='store_true', default=False, help='Use fixed scale and offset (non-learnable)')
+    parser.add_argument('--fixed-scale', action='store_true', default=False, help='Use calibrated but non-learnable scale and offset')
     parser.add_argument('--mixpre', action='store_true', default=False, help='Whether to learn the bit-width (if supported by layer)')
     
     # --- AMP (Automatic Mixed Precision) ---

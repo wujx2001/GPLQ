@@ -24,6 +24,7 @@ from gplq.utils import engine as gplq_engine
 from gplq.stage2_ptq.quant_model import (
     quant_model, 
     set_quant_state, 
+    initialize_weight_quantizers,
     compute_quantized_params
 )
 from torch.utils.data import Dataset, DataLoader, Subset
@@ -291,22 +292,19 @@ def main():
         q_model.to(device)
         q_model.eval()
         
-        print("Initializing weight quantizers...")
+        print("Initializing weight quantizers from model weights...")
         set_quant_state(q_model, weight_quant=True)
+        initialized = initialize_weight_quantizers(q_model)
+        print(f"Initialized {initialized} weight quantizers.")
 
-        calib_loader, calib_sample_count = build_calibration_loader(args)
-        print(
-            f"Calibration/QwT samples: {calib_sample_count} "
-            f"from {args.calib_split} split"
-        )
-
-        calib_data = None
-        for images, _ in calib_loader:
-            calib_data = images.to(device)
-            break
-            
-        with torch.no_grad(), amp_autocast():
-            _ = q_model(calib_data)
+        calib_loader = None
+        calib_sample_count = 0
+        if args.apply_compensation:
+            calib_loader, calib_sample_count = build_calibration_loader(args)
+            print(
+                f"Calibration/QwT samples: {calib_sample_count} "
+                f"from {args.calib_split} split"
+            )
         
         ptq_params = compute_quantized_params(q_model, local_rank=0, log_file=None)
         print(f'W{args.wbits}A{args.abits} PTQ model size: {ptq_params:.3f} MB')
