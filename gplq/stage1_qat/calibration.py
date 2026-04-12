@@ -1,3 +1,4 @@
+import os
 import numpy
 import numpy as np
 numpy.set_printoptions(threshold=1e-6)
@@ -7,10 +8,18 @@ from pathlib import Path
 from utils.logging import MetricLogger
 from utils.distributed import is_dist_avail_and_initialized
 from gplq.stage1_qat.layers import QuantAct, QuantMatMul
+
+
+def _verbose_calibration_enabled() -> bool:
+    value = os.environ.get('GPLQ_VERBOSE_CALIBRATION', '')
+    return value.lower() in {'1', 'true', 'yes', 'on'}
+
+
 @torch.no_grad()
 def calibrate_activation_quantizers(data_loader, model, device, output_dir, sample_iters=5):
     metric_logger = MetricLogger(delimiter="  ")
     header = 'Initialization:'
+    verbose_calibration = _verbose_calibration_enabled()
 
     if isinstance(output_dir, str):
         output_dir = Path(output_dir)
@@ -50,18 +59,20 @@ def calibrate_activation_quantizers(data_loader, model, device, output_dir, samp
 
                 images = images.to(device, non_blocking=True)
 
-                print(f"[Sample {n}] Input shape: {images.shape}")
-                print(f"[Sample {n}] Input range: {images.min():.4f}~{images.max():.4f}")
+                if verbose_calibration:
+                    print(f"[Sample {n}] Input shape: {images.shape}")
+                    print(f"[Sample {n}] Input range: {images.min():.4f}~{images.max():.4f}")
 
                 hook_handles = []
-                for name, module in model.named_modules():
-                    if isinstance(module, QuantAct):
-                        def hook(module, input, output, name=name):
-                            if input and isinstance(input[0], torch.Tensor):
-                                print(f"Hook [{name}] input_max={input[0].abs().max():.4f} output_max={output.abs().max():.4f}")
-                            else:
-                                print(f"Hook [{name}] output_max={output.abs().max():.4f} (Input not tensor or empty)")
-                        hook_handles.append(module.register_forward_hook(hook))
+                if verbose_calibration:
+                    for name, module in model.named_modules():
+                        if isinstance(module, QuantAct):
+                            def hook(module, input, output, name=name):
+                                if input and isinstance(input[0], torch.Tensor):
+                                    print(f"Hook [{name}] input_max={input[0].abs().max():.4f} output_max={output.abs().max():.4f}")
+                                else:
+                                    print(f"Hook [{name}] output_max={output.abs().max():.4f} (input not tensor or empty)")
+                            hook_handles.append(module.register_forward_hook(hook))
 
                 try:
                     # rank = torch.distributed.get_rank() if torch.distributed.is_initialized() else 0

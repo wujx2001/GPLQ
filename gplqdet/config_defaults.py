@@ -37,8 +37,8 @@ def default_coco_root() -> str:
         root = Path(env_value).expanduser()
     else:
         candidates = [
-            Path('/dev/shm/coco'),
             REPO_ROOT / 'data' / 'coco',
+            REPO_ROOT.parent / 'data' / 'coco',
         ]
         root = _existing_path(candidates) or Path('data/coco')
     root_str = str(root)
