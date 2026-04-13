@@ -4,6 +4,10 @@
 
 [English](README.md) | [中文](README_zh.md)
 
+[论文 PDF](https://cs.nju.edu.cn/wujx/paper/GPLQ_NeurIPS2025.pdf) | [方法总览 PDF](assets/overview.pdf)
+
+![GPLQ 方法总览](assets/overview.png)
+
 本仓库是论文的官方 PyTorch 实现。GPLQ 采用两阶段流程：
 
 - **Stage 1**：使用短周期 QAT 和 TCS 风格的特征模仿，对激活进行量化，得到 **W32A4** 模型。
@@ -55,7 +59,7 @@ export PYTHONPATH="${PYTHONPATH}:$(pwd)"
 
 - **ImageNet**：默认使用标准的 `train/` 与 `val/` 目录结构。
 - **FP32 预训练权重**：请准备对应的 Swin / DeiT 权重，并在 Stage 1 中通过 `--finetune` 指定路径。
-- **TCS 的 PCA 参数**：仓库在 `teacher_thing/` 下提供了 Swin-T/S/B/L 的预计算 PCA 张量（256 components）。DeiT 默认不附带 PCA 文件，`PCA_PARAMS` 或 `--pca_params` 留空时会在运行时自动生成。
+- **TCS 的 PCA 参数**：仓库在 `assets/pca/` 下提供了 Swin-T/S/B/L 的预计算 PCA 张量（256 components）。DeiT 默认不附带 PCA 文件，`PCA_PARAMS` 或 `--pca_params` 留空时会在运行时自动生成。
 
 ## 支持的骨干网络
 
@@ -63,10 +67,10 @@ export PYTHONPATH="${PYTHONPATH}:$(pwd)"
 
 | 系列 | `MODEL_NAME` | `TEACHER_MODEL` | PCA |
 |------|---------------|-----------------|-----|
-| Swin-T | `swin_tiny_patch4_window7_224` | 与 `MODEL_NAME` 相同 | `./teacher_thing/swin_tiny_patch4_window7_224/tiny_avg/pca_params_256.pth` |
-| Swin-S | `swin_small_patch4_window7_224` | 与 `MODEL_NAME` 相同 | `./teacher_thing/swin_small_patch4_window7_224/small_avg/pca_params_256.pth` |
-| Swin-B | `swin_base_patch4_window7_224` | 与 `MODEL_NAME` 相同 | `./teacher_thing/swin_base_patch4_window7_224/base_avg/pca_params_256.pth` |
-| Swin-L | `swin_large_patch4_window7_224` | 与 `MODEL_NAME` 相同 | `./teacher_thing/swin_large_patch4_window7_224/large_avg/pca_params_256.pth` |
+| Swin-T | `swin_tiny_patch4_window7_224` | 与 `MODEL_NAME` 相同 | `./assets/pca/swin_tiny_patch4_window7_224/tiny_avg/pca_params_256.pth` |
+| Swin-S | `swin_small_patch4_window7_224` | 与 `MODEL_NAME` 相同 | `./assets/pca/swin_small_patch4_window7_224/small_avg/pca_params_256.pth` |
+| Swin-B | `swin_base_patch4_window7_224` | 与 `MODEL_NAME` 相同 | `./assets/pca/swin_base_patch4_window7_224/base_avg/pca_params_256.pth` |
+| Swin-L | `swin_large_patch4_window7_224` | 与 `MODEL_NAME` 相同 | `./assets/pca/swin_large_patch4_window7_224/large_avg/pca_params_256.pth` |
 | DeiT-T | `deit_tiny_patch16_224` | 与 `MODEL_NAME` 相同 | 自动生成 |
 | DeiT-S | `deit_small_patch16_224` | 与 `MODEL_NAME` 相同 | 自动生成 |
 | DeiT-B | `deit_base_patch16_224` | 与 `MODEL_NAME` 相同 | 自动生成 |
@@ -86,7 +90,7 @@ export IMAGENET_ROOT=/data/imagenet
 export MODEL_NAME=swin_small_patch4_window7_224
 export TEACHER_MODEL=${MODEL_NAME}
 export FP32_WEIGHTS=/data/weights/${MODEL_NAME}.pth
-export PCA_PARAMS=./teacher_thing/swin_small_patch4_window7_224/small_avg/pca_params_256.pth
+export PCA_PARAMS=./assets/pca/swin_small_patch4_window7_224/small_avg/pca_params_256.pth
 export NUM_GPUS=8
 bash examples/run_stage1_qat.sh
 ```
@@ -211,7 +215,7 @@ models/         Swin and ViT definitions registered with timm
 utils/          data pipeline and distributed utilities
 tools/          training and evaluation entry points
 examples/       minimal runnable shell examples
-teacher_thing/  shipped PCA parameters for TCS
+assets/pca/     shipped PCA parameters for TCS
 configs/        detection configs for COCO experiments
 ```
 

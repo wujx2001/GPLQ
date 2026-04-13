@@ -4,6 +4,10 @@
 
 [English](README.md) | [中文](README_zh.md)
 
+[Paper (PDF)](https://cs.nju.edu.cn/wujx/paper/GPLQ_NeurIPS2025.pdf) | [Overview (PDF)](assets/overview.pdf)
+
+![GPLQ overview](assets/overview.png)
+
 Official PyTorch implementation. GPLQ uses a two-stage pipeline: **Stage 1** quantizes activations (W32A4) with a short QAT epoch and TCS-style feature mimicking; **Stage 2** applies weight PTQ plus lightweight compensation (QwT-style).
 
 ## Installation
@@ -43,7 +47,7 @@ export PYTHONPATH="${PYTHONPATH}:$(pwd)"
 
 - **ImageNet**: standard `train/` and `val/` folder layout.
 - **FP32 backbone weights**: use your own Swin / DeiT checkpoints, or download from [timm](https://github.com/huggingface/pytorch-image-models) / official releases. Pass the path to `--finetune` in Stage 1.
-- **PCA for TCS**: this repo ships precomputed PCA tensors under `teacher_thing/` for Swin-T/S/B/L (256 components). DeiT defaults to auto-generating PCA if `PCA_PARAMS` / `--pca_params` is left empty.
+- **PCA for TCS**: this repo ships precomputed PCA tensors under `assets/pca/` for Swin-T/S/B/L (256 components). DeiT defaults to auto-generating PCA if `PCA_PARAMS` / `--pca_params` is left empty.
 
 ## Supported backbones
 
@@ -51,10 +55,10 @@ The released scripts expose one shared Stage 1 / Stage 2 interface for Swin and 
 
 | Family | `MODEL_NAME` | `TEACHER_MODEL` | Shipped PCA |
 |--------|---------------|-----------------|-------------|
-| Swin-T | `swin_tiny_patch4_window7_224` | same as `MODEL_NAME` | `./teacher_thing/swin_tiny_patch4_window7_224/tiny_avg/pca_params_256.pth` |
-| Swin-S | `swin_small_patch4_window7_224` | same as `MODEL_NAME` | `./teacher_thing/swin_small_patch4_window7_224/small_avg/pca_params_256.pth` |
-| Swin-B | `swin_base_patch4_window7_224` | same as `MODEL_NAME` | `./teacher_thing/swin_base_patch4_window7_224/base_avg/pca_params_256.pth` |
-| Swin-L | `swin_large_patch4_window7_224` | same as `MODEL_NAME` | `./teacher_thing/swin_large_patch4_window7_224/large_avg/pca_params_256.pth` |
+| Swin-T | `swin_tiny_patch4_window7_224` | same as `MODEL_NAME` | `./assets/pca/swin_tiny_patch4_window7_224/tiny_avg/pca_params_256.pth` |
+| Swin-S | `swin_small_patch4_window7_224` | same as `MODEL_NAME` | `./assets/pca/swin_small_patch4_window7_224/small_avg/pca_params_256.pth` |
+| Swin-B | `swin_base_patch4_window7_224` | same as `MODEL_NAME` | `./assets/pca/swin_base_patch4_window7_224/base_avg/pca_params_256.pth` |
+| Swin-L | `swin_large_patch4_window7_224` | same as `MODEL_NAME` | `./assets/pca/swin_large_patch4_window7_224/large_avg/pca_params_256.pth` |
 | DeiT-T | `deit_tiny_patch16_224` | same as `MODEL_NAME` | auto-generate |
 | DeiT-S | `deit_small_patch16_224` | same as `MODEL_NAME` | auto-generate |
 | DeiT-B | `deit_base_patch16_224` | same as `MODEL_NAME` | auto-generate |
@@ -79,7 +83,7 @@ export IMAGENET_ROOT=/data/imagenet
 export MODEL_NAME=swin_small_patch4_window7_224
 export TEACHER_MODEL=${MODEL_NAME}
 export FP32_WEIGHTS=/data/weights/${MODEL_NAME}.pth
-export PCA_PARAMS=./teacher_thing/swin_small_patch4_window7_224/small_avg/pca_params_256.pth
+export PCA_PARAMS=./assets/pca/swin_small_patch4_window7_224/small_avg/pca_params_256.pth
 export NUM_GPUS=8
 bash examples/run_stage1_qat.sh
 ```
@@ -168,7 +172,7 @@ models/         # Swin & ViT definitions registered with timm
 utils/          # data, distributed helpers
 tools/          # training / evaluation scripts
 examples/       # minimal runnable shell examples
-teacher_thing/  # shipped PCA parameters (small .pth files)
+assets/pca/     # shipped PCA parameters (small .pth files)
 configs/        # detection configs for COCO experiments
 ```
 
