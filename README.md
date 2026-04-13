@@ -4,7 +4,7 @@
 
 [English](README.md) | [中文](README_zh.md)
 
-[Paper (PDF)](https://cs.nju.edu.cn/wujx/paper/GPLQ_NeurIPS2025.pdf) | [Overview (PDF)](assets/overview.pdf)
+[Paper (PDF)](https://cs.nju.edu.cn/wujx/paper/GPLQ_NeurIPS2025.pdf)
 
 ![GPLQ overview](assets/overview.png)
 
